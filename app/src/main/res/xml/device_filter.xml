@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- CP2102 / CP2104 (Silicon Labs) -->
+    <usb-device vendor-id="4292" product-id="60000" />
+    <!-- CP2105 dual-port -->
+    <usb-device vendor-id="4292" product-id="60016" />
+    <!-- CP2110 -->
+    <usb-device vendor-id="4292" product-id="60032" />
+
+    <!-- FT232RL (FTDI) -->
+    <usb-device vendor-id="1027" product-id="24577" />
+    <!-- FT2232 -->
+    <usb-device vendor-id="1027" product-id="24592" />
+    <!-- FT4232 -->
+    <usb-device vendor-id="1027" product-id="24596" />
+    <!-- FT230X -->
+    <usb-device vendor-id="1027" product-id="24597" />
+
+    <!-- CH340 (WCH) -->
+    <usb-device vendor-id="6790" product-id="29987" />
+    <!-- CH341 -->
+    <usb-device vendor-id="6790" product-id="21795" />
+    <!-- CH342 / CH343 / CH9102 -->
+    <usb-device vendor-id="6790" product-id="21796" />
+
+    <!-- PL2303 (Prolific) -->
+    <usb-device vendor-id="1659" product-id="8963" />
+    <!-- PL2303HX -->
+    <usb-device vendor-id="1659" product-id="8961" />
+    <!-- PL2303HXD -->
+    <usb-device vendor-id="1659" product-id="8965" />
+
+    <!-- STM32 Virtual COM Port (ST Microelectronics) -->
+    <usb-device vendor-id="1155" product-id="22336" />
+
+    <!-- Arduino / ATmega16U2 -->
+    <usb-device vendor-id="9025" product-id="67" />
+    <!-- Arduino Mega 2560 -->
+    <usb-device vendor-id="9025" product-id="66" />
+</resources>

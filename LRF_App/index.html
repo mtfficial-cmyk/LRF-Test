@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PTFG LRF Desktop Tester</title>
+    <style>
+        :root {
+            --primary: #ff4444;
+            --bg: #1a1a1a;
+            --panel: #2d2d2d;
+            --text: #ffffff;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        header {
+            background-color: var(--panel);
+            padding: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid var(--primary);
+        }
+        .main-container {
+            display: flex;
+            flex: 1;
+            padding: 20px;
+            gap: 20px;
+        }
+        .camera-view {
+            flex: 2;
+            background-color: #000;
+            position: relative;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            border: 1px solid #444;
+        }
+        .reticle {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border: 2px solid var(--primary);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        .reticle::before, .reticle::after {
+            content: '';
+            position: absolute;
+            background-color: var(--primary);
+        }
+        .reticle::before {
+            top: 50%; left: 10px; right: 10px; height: 2px; transform: translateY(-50%);
+        }
+        .reticle::after {
+            left: 50%; top: 10px; bottom: 10px; width: 2px; transform: translateX(-50%);
+        }
+        .controls-panel {
+            flex: 1;
+            background-color: var(--panel);
+            padding: 20px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .distance-display {
+            font-size: 4rem;
+            font-weight: bold;
+            color: var(--primary);
+            text-align: center;
+            margin: 20px 0;
+            background: #000;
+            padding: 20px;
+            border-radius: 8px;
+        }
+        .btn {
+            padding: 12px 20px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-secondary { background-color: #444; color: white; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            background: #444;
+        }
+        #terminal {
+            flex: 0 0 150px;
+            background: #000;
+            margin: 20px;
+            margin-top: 0;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 0.8rem;
+            color: #0f0;
+            overflow-y: auto;
+            border-radius: 4px;
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h2 style="margin:0">PTFG LRF Professional Tester</h2>
+        <div id="connStatus" class="status">Hardware: Not Connected</div>
+    </header>
+
+    <div class="main-container">
+        <div class="camera-view">
+            <video id="webcam" autoplay playsinline></video>
+            <div class="reticle"></div>
+        </div>
+
+        <div class="controls-panel">
+            <button id="btnConnect" class="btn btn-primary">Connect Device (WebSerial)</button>
+            
+            <div class="distance-display">
+                <span id="distVal">0.0</span><span style="font-size: 1.5rem"> m</span>
+            </div>
+
+            <div class="info-grid">
+                <div>User Lat: <span id="userLat">Detecting...</span></div>
+                <div>User Lon: <span id="userLon">Detecting...</span></div>
+                <div>User Acc: <span id="userAcc">---</span></div>
+                <div>User Alt: <span id="userAlt">---</span></div>
+                <div>Heading: <span id="headingVal">Detecting...</span></div>
+                <div>Pitch: <span id="pitchVal">Detecting...</span></div>
+                <div>Horizontal: <span id="horizontalVal">---</span></div>
+                <div>Sensor Mode: <span id="sensorMode">Initializing...</span></div>
+                <div>Target Lat: <span id="targetLat">---</span></div>
+                <div>Target Lon: <span id="targetLon">---</span></div>
+            </div>
+
+            <hr style="width: 100%; border: 0.5px solid #444">
+            
+            <button id="btnMeasure" class="btn btn-secondary" disabled>Start Measurement</button>
+            <button id="btnStop" class="btn btn-secondary" disabled>Stop</button>
+            
+            <p style="font-size: 0.8rem; color: #aaa;">Note: Use Chrome or Edge for WebSerial support.</p>
+        </div>
+    </div>
+
+    <div id="terminal">System Initialized. Waiting for WebSerial connection...</div>
+
+    <script>
+        let port;
+        let reader;
+        let inputDone;
+        let outputDone;
+        let inputStream;
+        let outputStream;
+
+        const btnConnect = document.getElementById('btnConnect');
+        const btnMeasure = document.getElementById('btnMeasure');
+        const btnStop = document.getElementById('btnStop');
+        const distVal = document.getElementById('distVal');
+        const terminal = document.getElementById('terminal');
+        const connStatus = document.getElementById('connStatus');
+        const userLatEl = document.getElementById('userLat');
+        const userLonEl = document.getElementById('userLon');
+        const userAccEl = document.getElementById('userAcc');
+        const userAltEl = document.getElementById('userAlt');
+        const headingEl = document.getElementById('headingVal');
+        const pitchEl = document.getElementById('pitchVal');
+        const horizontalEl = document.getElementById('horizontalVal');
+        const sensorModeEl = document.getElementById('sensorMode');
+        const targetLatEl = document.getElementById('targetLat');
+        const targetLonEl = document.getElementById('targetLon');
+
+        const EARTH_RADIUS_METERS = 6378137;
+        const sensorState = {
+            heading: null,
+            pitch: null,
+            headingSource: 'Unavailable',
+            pitchSource: 'Unavailable'
+        };
+        const geoState = {
+            latitude: null,
+            longitude: null,
+            accuracy: null,
+            altitude: null,
+            heading: null
+        };
+        let lastMeasurement = null;
+        let lastLogLine = '';
+
+        // Geolocation
+        if ('geolocation' in navigator) {
+            navigator.geolocation.watchPosition(
+                pos => {
+                    geoState.latitude = pos.coords.latitude;
+                    geoState.longitude = pos.coords.longitude;
+                    geoState.accuracy = pos.coords.accuracy;
+                    geoState.altitude = pos.coords.altitude;
+                    geoState.heading = typeof pos.coords.heading === 'number' && !Number.isNaN(pos.coords.heading)
+                        ? pos.coords.heading
+                        : null;
+
+                    userLatEl.innerText = geoState.latitude.toFixed(6);
+                    userLonEl.innerText = geoState.longitude.toFixed(6);
+                    userAccEl.innerText = `${geoState.accuracy.toFixed(1)} m`;
+                    userAltEl.innerText = geoState.altitude == null ? '---' : `${geoState.altitude.toFixed(1)} m`;
+
+                    if (sensorState.heading == null && geoState.heading != null) {
+                        updateHeading(geoState.heading, 'GPS heading');
+                    }
+
+                    recalculateTarget();
+                },
+                err => {
+                    log(`Geolocation error: ${err.message}`);
+                    userLatEl.innerText = 'Unavailable';
+                    userLonEl.innerText = 'Unavailable';
+                },
+                {
+                    enableHighAccuracy: true,
+                    maximumAge: 1000,
+                    timeout: 10000
+                }
+            );
+        } else {
+            log('Geolocation API is not available in this browser.');
+        }
+
+        async function initOrientation() {
+            const orientationPermission = typeof DeviceOrientationEvent !== 'undefined' &&
+                typeof DeviceOrientationEvent.requestPermission === 'function'
+                ? await DeviceOrientationEvent.requestPermission().catch(() => 'denied')
+                : 'granted';
+
+            if (orientationPermission !== 'granted') {
+                sensorModeEl.innerText = 'Location only';
+                log('Device orientation permission not granted. Target bearing will be limited.');
+                return;
+            }
+
+            const orientationHandler = event => {
+                const compassHeading = getCompassHeading(event);
+                if (compassHeading != null) {
+                    updateHeading(compassHeading, event.absolute ? 'Compass absolute' : 'Compass relative');
+                }
+
+                const pitch = getPitchDegrees(event);
+                if (pitch != null) {
+                    updatePitch(pitch, 'Gyro/IMU');
+                }
+
+                recalculateTarget();
+            };
+
+            if ('ondeviceorientationabsolute' in window) {
+                window.addEventListener('deviceorientationabsolute', orientationHandler, true);
+            }
+
+            window.addEventListener('deviceorientation', orientationHandler, true);
+            updateSensorMode();
+        }
+        initOrientation();
+
+        // Camera
+        async function initCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                document.getElementById('webcam').srcObject = stream;
+            } catch (e) {
+                log('Camera error: ' + e.message);
+            }
+        }
+        initCamera();
+
+        function log(msg) {
+            if (msg === lastLogLine) return;
+            lastLogLine = msg;
+            const div = document.createElement('div');
+            div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            terminal.appendChild(div);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        function updateHeading(nextHeading, source) {
+            if (nextHeading == null || Number.isNaN(nextHeading)) return;
+
+            const normalized = normalizeAngle(nextHeading);
+            sensorState.heading = sensorState.heading == null
+                ? normalized
+                : blendAngle(sensorState.heading, normalized, 0.2);
+            sensorState.headingSource = source;
+            headingEl.innerText = `${sensorState.heading.toFixed(1)} deg`;
+            updateSensorMode();
+        }
+
+        function updatePitch(nextPitch, source) {
+            if (nextPitch == null || Number.isNaN(nextPitch)) return;
+
+            sensorState.pitch = sensorState.pitch == null
+                ? nextPitch
+                : (sensorState.pitch * 0.8) + (nextPitch * 0.2);
+            sensorState.pitchSource = source;
+            pitchEl.innerText = `${sensorState.pitch.toFixed(1)} deg`;
+            updateSensorMode();
+        }
+
+        function updateSensorMode() {
+            const headingSource = sensorState.headingSource || 'Unavailable';
+            const pitchSource = sensorState.pitchSource || 'Unavailable';
+            sensorModeEl.innerText = `${headingSource} / ${pitchSource}`;
+        }
+
+        function normalizeAngle(angle) {
+            return (angle % 360 + 360) % 360;
+        }
+
+        function blendAngle(previous, next, weight) {
+            const delta = ((next - previous + 540) % 360) - 180;
+            return normalizeAngle(previous + (delta * weight));
+        }
+
+        function getCompassHeading(event) {
+            if (typeof event.webkitCompassHeading === 'number') {
+                return event.webkitCompassHeading;
+            }
+
+            if (typeof event.alpha === 'number') {
+                return 360 - event.alpha;
+            }
+
+            return null;
+        }
+
+        function getPitchDegrees(event) {
+            if (typeof event.beta === 'number') {
+                return clamp(event.beta, -90, 90);
+            }
+
+            return null;
+        }
+
+        function clamp(value, min, max) {
+            return Math.min(max, Math.max(min, value));
+        }
+
+        btnConnect.onclick = async () => {
+            if (!("serial" in navigator)) {
+                alert("Web Serial API not supported in this browser. Please use Chrome or Edge.");
+                return;
+            }
+
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+                
+                log('Connected to device.');
+                connStatus.innerText = 'Hardware: Connected';
+                btnConnect.disabled = true;
+                btnMeasure.disabled = false;
+                btnStop.disabled = false;
+
+                readLoop();
+            } catch (e) {
+                log('Error: ' + e.message);
+            }
+        };
+
+        async function readLoop() {
+            while (port.readable) {
+                const reader = port.readable.getReader();
+                try {
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        processBuffer(value);
+                    }
+                } catch (error) {
+                    log('Read Error: ' + error);
+                } finally {
+                    reader.releaseLock();
+                }
+            }
+        }
+
+        let buffer = [];
+        function processBuffer(data) {
+            for (let b of data) {
+                buffer.push(b);
+                while (buffer.length >= 9) {
+                    if (buffer[0] === 0xFB && buffer[1] === 0x03) {
+                        const packet = buffer.slice(0, 9);
+                        if (isValidPacket(packet)) {
+                            parsePacket(packet);
+                        } else {
+                            log(`CRC mismatch for packet: ${packetToHex(packet)}`);
+                        }
+                        buffer = buffer.slice(9);
+                    } else {
+                        buffer.shift();
+                    }
+                }
+            }
+        }
+
+        function packetToHex(packet) {
+            return Array.from(packet).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+        }
+
+        function crc8(bytes) {
+            return bytes.reduce((sum, value) => (sum + value) & 0xFF, 0);
+        }
+
+        function isValidPacket(packet) {
+            return packet.length === 9 && crc8(packet.slice(0, 8)) === packet[8];
+        }
+
+        function parsePacket(packet) {
+            const hex = packetToHex(packet);
+
+            // Response format from the module docs:
+            // FB 03 [board] 04 [validLow validHigh] [distLow distHigh] CRC
+            const dataValid = packet[4] | (packet[5] << 8);
+            const rawDistanceDm = packet[6] | (packet[7] << 8);
+            const meters = rawDistanceDm / 10;
+
+            distVal.innerText = meters.toFixed(1);
+            lastMeasurement = {
+                slantDistanceMeters: meters,
+                valid: dataValid !== 0
+            };
+
+            const horizontalDistance = getHorizontalDistance(meters, sensorState.pitch ?? 0);
+            horizontalEl.innerText = `${horizontalDistance.toFixed(1)} m`;
+
+            log(`Packet ${hex}`);
+            log(`Distance ${meters.toFixed(1)} m | Valid Flag ${dataValid} | Horizontal ${horizontalDistance.toFixed(1)} m`);
+
+            recalculateTarget();
+        }
+
+        function getHorizontalDistance(slantDistanceMeters, pitchDegrees) {
+            return slantDistanceMeters * Math.cos((pitchDegrees * Math.PI) / 180);
+        }
+
+        function recalculateTarget() {
+            if (!lastMeasurement || !lastMeasurement.valid) return;
+            if (geoState.latitude == null || geoState.longitude == null) return;
+            if (sensorState.heading == null) return;
+
+            const horizontalDistance = getHorizontalDistance(
+                lastMeasurement.slantDistanceMeters,
+                sensorState.pitch ?? 0
+            );
+
+            horizontalEl.innerText = `${horizontalDistance.toFixed(1)} m`;
+
+            const target = destinationPoint(
+                geoState.latitude,
+                geoState.longitude,
+                sensorState.heading,
+                horizontalDistance
+            );
+
+            targetLatEl.innerText = target.latitude.toFixed(6);
+            targetLonEl.innerText = target.longitude.toFixed(6);
+        }
+
+        function destinationPoint(startLat, startLon, bearingDegrees, distanceMeters) {
+            const angularDistance = distanceMeters / EARTH_RADIUS_METERS;
+            const bearing = (bearingDegrees * Math.PI) / 180;
+            const lat1 = (startLat * Math.PI) / 180;
+            const lon1 = (startLon * Math.PI) / 180;
+
+            const sinLat1 = Math.sin(lat1);
+            const cosLat1 = Math.cos(lat1);
+            const sinAngular = Math.sin(angularDistance);
+            const cosAngular = Math.cos(angularDistance);
+
+            const lat2 = Math.asin(
+                (sinLat1 * cosAngular) +
+                (cosLat1 * sinAngular * Math.cos(bearing))
+            );
+
+            const lon2 = lon1 + Math.atan2(
+                Math.sin(bearing) * sinAngular * cosLat1,
+                cosAngular - (sinLat1 * Math.sin(lat2))
+            );
+
+            return {
+                latitude: (lat2 * 180) / Math.PI,
+                longitude: ((((lon2 * 180) / Math.PI) + 540) % 360) - 180
+            };
+        }
+
+        btnMeasure.onclick = async () => {
+            const cmd = new Uint8Array([0xFA, 0x01, 0xFF, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF]);
+            const writer = port.writable.getWriter();
+            await writer.write(cmd);
+            writer.releaseLock();
+            log('Sent: Start Measurement');
+        };
+
+        btnStop.onclick = async () => {
+            const cmd = new Uint8Array([0xFA, 0x01, 0xFF, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFE]);
+            const writer = port.writable.getWriter();
+            await writer.write(cmd);
+            writer.releaseLock();
+            log('Sent: Stop Measurement');
+        };
+    </script>
+</body>
+</html>
